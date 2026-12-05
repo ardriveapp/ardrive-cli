@@ -35,7 +35,6 @@ import {
 	ADDR,
 	FeeMultiple,
 	PrivateKeyData,
-	deriveDriveKey,
 	FileNameConflictResolution,
 	replaceOnConflicts,
 	skipOnConflicts,
@@ -182,10 +181,9 @@ export class ParametersHelper {
 			}
 		}
 
-		const driveSignatureInfo = await ardrive.getDriveSignatureInfo({ driveId, owner });
-
 		const driveKey = this.getParameterValue(DriveKeyParameter);
 		if (driveKey) {
+			const driveSignatureInfo = await ardrive.getDriveSignatureInfo({ driveId, owner });
 			const paramDriveKey = new VersionedDriveKey(
 				Buffer.from(driveKey, 'base64'),
 				driveSignatureInfo.driveSignatureType
@@ -196,14 +194,12 @@ export class ParametersHelper {
 
 		drivePassword = drivePassword ?? (await this.getDrivePassword());
 		if (drivePassword) {
-			const wallet: JWKWallet = (await this.getRequiredWallet()) as JWKWallet;
-
-			const derivedDriveKey: DriveKey = await deriveDriveKey({
-				dataEncryptionKey: drivePassword,
-				driveId: `${driveId}`,
-				walletPrivateKey: JSON.stringify(wallet.getPrivateKey()),
-				driveSignatureType: driveSignatureInfo.driveSignatureType,
-				encryptedSignatureData: driveSignatureInfo.encryptedSignatureData
+			// Tries every way the drive's key could have been made (the original key, and ArFS 0.16
+			// argon2id-v1) against the drive's own metadata, so a wrong password fails here.
+			const derivedDriveKey: DriveKey = await ardrive.getPrivateDriveKey({
+				driveId,
+				password: drivePassword,
+				owner
 			});
 			ParametersHelper.driveKeyCache[`${driveId}`] = derivedDriveKey;
 			return derivedDriveKey;
