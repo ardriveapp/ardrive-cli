@@ -475,17 +475,23 @@ describe('ParametersHelper class', () => {
 				'password'
 			]);
 
-			return cmd.action.then((options) => {
+			return cmd.action.then(async (options) => {
 				const parameters = new ParametersHelper(options);
+				// core-js finds which key the password makes for this drive (original or argon2id-v1)
+				const openedKey = new VersionedDriveKey(Buffer.alloc(32, 1), DriveSignatureType.v2);
+				const getPrivateDriveKey = sinon.stub().resolves(openedKey);
+				const driveId = EID('00000000-0000-0000-0000-000000000000');
 
-				const driveKeyPromise = parameters.getDriveKey({
-					driveId: EID('00000000-0000-0000-0000-000000000000'),
-					arDrive: (mockArDrive as unknown) as ArDrive,
+				const driveKey = await parameters.getDriveKey({
+					driveId,
+					arDrive: ({ ...mockArDrive, getPrivateDriveKey } as unknown) as ArDrive,
 					owner: expectedArweaveAddress
 				});
-				return driveKeyPromise.then((driveKey) =>
-					expect(driveKey.toString()).to.equal('Fqjb/eoHUHkoPwyTe52VUJkUkOtLg0eoWdV1u03DDzg')
-				);
+
+				expect(driveKey).to.equal(openedKey);
+				expect(
+					getPrivateDriveKey.calledOnceWith({ driveId, password: 'password', owner: expectedArweaveAddress })
+				).to.be.true;
 			});
 		});
 
