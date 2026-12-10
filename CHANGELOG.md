@@ -9,10 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [6.2.0] - 2026-12-10
 
-### Changed
-
--   `create-drive` no longer requires a new private drive's password to match the wallet's first private drive. Each private drive can have its own password, as the ArDrive desktop app does. `list-all-drives` with `-P` or `-p` still tries the one password on every drive and lists the drives it doesn't open as `ENCRYPTED`
-
 ### Added
 
 -   Opens private drives made with ArFS 0.16 `argon2id-v1` keys, which ArDrive web 3.0 creates: the password is stretched with Argon2id before it becomes the drive key. Commands given a password (`-p`, `-P`, `--unsafe-drive-password`) find which kind of key the drive uses, and a rename keeps the drive's `Drive-Key-Derivation` tag. A wrong password now fails before anything is written. New drives the CLI creates still use the original key for now
@@ -27,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 -   In a bulk upload, each row's own drive password is checked. Before, a row whose drive another row had already opened reused that row's key and ignored its own password
 
 ## [6.1.1] - 2026-10-29
+
+### Changed
+
+-   `create-drive` no longer requires a new private drive's password to match the wallet's first private drive. Each private drive can have its own password, as the ArDrive desktop app does. `list-all-drives` with `-P` or `-p` still tries the one password on every drive and lists the drives it doesn't open as `ENCRYPTED` ([#389](https://github.com/ardriveapp/ardrive-cli/pull/389))
 
 ### Fixed
 
