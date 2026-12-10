@@ -14,10 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 -   Opens private drives made with ArFS 0.16 `argon2id-v1` keys, which ArDrive web 3.0 creates: the password is stretched with Argon2id before it becomes the drive key. Commands given a password (`-p`, `-P`, `--unsafe-drive-password`) find which kind of key the drive uses, and a rename keeps the drive's `Drive-Key-Derivation` tag. A wrong password now fails before anything is written. New drives the CLI creates still use the original key for now
+-   Reads and writes private drives whose password was changed in ArDrive web. The new password opens everything in the drive, including what was added before the change, and every write uses the drive's newest key. The old password fails with `DrivePasswordChangedError` and writes nothing. A `--drive-key` from before the change can still read what was added before it, but a write with it fails with `DriveKeyOutdatedError` before anything is sent
 
 ### Updated
 
--   Updated to ardrive-core-js@5.2.0
+-   Updated to ardrive-core-js@5.3.0
 
 ## [6.1.1] - 2026-10-29
 
