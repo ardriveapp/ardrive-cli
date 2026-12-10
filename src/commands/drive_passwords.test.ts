@@ -39,12 +39,14 @@ const walletPrivateKey = JSON.stringify(testWallet.getPrivateKey());
 
 const FIRST_PASSWORD = 'first-drive-password';
 const SECOND_PASSWORD = 'second-drive-password';
+const THIRD_PASSWORD = 'third-drive-password';
 
 interface FixtureDrive {
 	driveId: string;
 	rootFolderId: string;
 	name: string;
 	signatureType: DriveSignatureType;
+	derivation?: string;
 	driveKey: VersionedDriveKey;
 	node: GQLNodeInterface;
 	data: Buffer;
@@ -70,6 +72,14 @@ async function makeFixtureDrives(owner: string): Promise<FixtureDrive[]> {
 			name: 'Second Drive',
 			password: SECOND_PASSWORD,
 			signatureType: DriveSignatureType.v2
+		},
+		{
+			driveId: 'cccccccc-1111-4111-8111-cccccccccccc',
+			rootFolderId: 'cccccccc-2222-4222-8222-cccccccccccc',
+			name: 'Third Drive',
+			password: THIRD_PASSWORD,
+			signatureType: DriveSignatureType.v2,
+			derivation: 'argon2id-v1'
 		}
 	];
 
@@ -79,7 +89,8 @@ async function makeFixtureDrives(owner: string): Promise<FixtureDrive[]> {
 				dataEncryptionKey: spec.password,
 				driveId: spec.driveId,
 				walletPrivateKey,
-				driveSignatureType: spec.signatureType
+				driveSignatureType: spec.signatureType,
+				driveKeyDerivation: spec.derivation
 			})) as VersionedDriveKey;
 			const { cipher, cipherIV, data } = await driveEncrypt(
 				driveKey,
@@ -100,6 +111,9 @@ async function makeFixtureDrives(owner: string): Promise<FixtureDrive[]> {
 			};
 			if (spec.signatureType === DriveSignatureType.v2) {
 				tags['Signature-Type'] = '2';
+			}
+			if (spec.derivation) {
+				tags['Drive-Key-Derivation'] = spec.derivation;
 			}
 			const node = ({
 				id: `${index}`.padStart(43, 't'),
@@ -298,7 +312,7 @@ describe('private drives with their own passwords', function () {
 			const [first, second] = drives;
 
 			const listedWithFirst = await listDrives({ unsafeDrivePassword: FIRST_PASSWORD });
-			expect(listedWithFirst).to.have.length(2);
+			expect(listedWithFirst).to.have.length(3);
 			expect(byId(listedWithFirst, first.driveId)).to.include({
 				name: first.name,
 				rootFolderId: first.rootFolderId
@@ -326,6 +340,63 @@ describe('private drives with their own passwords', function () {
 				driveSignatureType: DriveSignatureType.v2
 			});
 			expect(byId(listed, drives[0].driveId)).to.include({ name: 'ENCRYPTED' });
+		});
+	});
+
+	describe('ArFS 0.16 argon2id-v1 drives', () => {
+		const third = () => drives[2];
+
+		it('list-all-drives opens one with its password', async () => {
+			const consoleLogStub = sinon.stub(console, 'log');
+			const exitCode = await getDescriptor('list-all-drives').action.trigger({
+				walletFile: WALLET_FILE,
+				unsafeDrivePassword: THIRD_PASSWORD
+			});
+			const output = printed(consoleLogStub);
+			consoleLogStub.restore();
+			expect(exitCode, output).to.equal(SUCCESS_EXIT_CODE);
+			const listed = JSON.parse(output) as Record<string, unknown>[];
+			expect(listed.find((d) => d.driveId === third().driveId)).to.include({ name: 'Third Drive' });
+			expect(listed.find((d) => d.driveId === drives[0].driveId)).to.include({ name: 'ENCRYPTED' });
+		});
+
+		it('rename-drive with its password gets the argon2id-v1 key, so the rename keeps the tag', async () => {
+			const renamePrivateDrive = sinon
+				.stub(ArDrive.prototype, 'renamePrivateDrive')
+				.resolves({ created: [], tips: [], fees: {} });
+			const consoleLogStub = sinon.stub(console, 'log');
+
+			const exitCode = await getDescriptor('rename-drive').action.trigger({
+				walletFile: WALLET_FILE,
+				driveId: third().driveId,
+				driveName: 'Renamed',
+				unsafeDrivePassword: THIRD_PASSWORD
+			});
+
+			expect(exitCode, printed(consoleLogStub)).to.equal(SUCCESS_EXIT_CODE);
+			const { driveKey } = renamePrivateDrive.firstCall.args[0] as { driveKey: DriveKey };
+			expect(Buffer.from(driveKey.keyData).equals(Buffer.from(third().driveKey.keyData))).to.be.true;
+			const txData = await ArFSPrivateDriveTransactionData.from('Renamed', EID(third().rootFolderId), driveKey);
+			const prototype = new ArFSPrivateDriveMetaDataPrototype(EID(third().driveId), txData);
+			expect(prototype.gqlTags.find((tag) => tag.name === 'Drive-Key-Derivation')?.value).to.equal('argon2id-v1');
+		});
+
+		it('rename-drive with a wrong password fails before it writes anything', async () => {
+			const renamePrivateDrive = sinon.stub(ArDrive.prototype, 'renamePrivateDrive');
+			const consoleErrorStub = sinon.stub(console, 'error');
+			const consoleLogStub = sinon.stub(console, 'log');
+
+			const exitCode = await getDescriptor('rename-drive').action.trigger({
+				walletFile: WALLET_FILE,
+				driveId: third().driveId,
+				driveName: 'Renamed',
+				unsafeDrivePassword: SECOND_PASSWORD
+			});
+
+			consoleErrorStub.restore();
+			consoleLogStub.restore();
+			expect(exitCode).to.equal(ERROR_EXIT_CODE);
+			expect(renamePrivateDrive.called).to.be.false;
 		});
 	});
 
