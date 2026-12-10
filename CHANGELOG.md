@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.2.0] - 2026-12-10
+
 ### Changed
 
 -   `create-drive` no longer requires a new private drive's password to match the wallet's first private drive. Each private drive can have its own password, as the ArDrive desktop app does. `list-all-drives` with `-P` or `-p` still tries the one password on every drive and lists the drives it doesn't open as `ENCRYPTED`
@@ -19,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Updated
 
 -   Updated to ardrive-core-js@5.3.0
+
+### Fixed
+
+-   In a bulk upload, each row's own drive password is checked. Before, a row whose drive another row had already opened reused that row's key and ignored its own password
 
 ## [6.1.1] - 2026-10-29
 
