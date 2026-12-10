@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 -   Updated to ardrive-core-js@5.3.0
 
+### Fixed
+
+-   In a bulk upload, each row's own drive password is checked. Before, a row whose drive another row had already opened reused that row's key and ignored its own password
+
 ## [6.1.1] - 2026-10-29
 
 ### Fixed

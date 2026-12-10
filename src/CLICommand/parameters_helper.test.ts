@@ -495,6 +495,37 @@ describe('ParametersHelper class', () => {
 			});
 		});
 
+		it("checks each bulk upload row's own password, even after another row's opened the drive", () => {
+			const cmd = declareCommandWithParams(program, [WalletFileParameter]);
+			CLICommand.parse(program, [...baseArgv, testCommandName, '--wallet-file', './test_wallet.json']);
+
+			return cmd.action.then(async (options) => {
+				const parameters = new ParametersHelper(options);
+				const openedKey = new VersionedDriveKey(Buffer.alloc(32, 2), DriveSignatureType.v2);
+				const getPrivateDriveKey = sinon.stub();
+				getPrivateDriveKey.withArgs(sinon.match({ password: 'right' })).resolves(openedKey);
+				getPrivateDriveKey.withArgs(sinon.match({ password: 'wrong' })).rejects(new Error('wrong password'));
+				const driveId = EID('11111111-1111-1111-1111-111111111111');
+				const row = (drivePassword: string) =>
+					parameters.getDriveKey({
+						driveId,
+						drivePassword,
+						arDrive: ({ ...mockArDrive, getPrivateDriveKey } as unknown) as ArDrive,
+						owner: expectedArweaveAddress,
+						useCache: true
+					});
+
+				expect(await row('right')).to.equal(openedKey);
+				// The same password again is served from the cache.
+				expect(await row('right')).to.equal(openedKey);
+				expect(getPrivateDriveKey.callCount).to.equal(1);
+				// Another row's wrong password for the same drive still fails.
+				let failed = false;
+				await row('wrong').catch(() => (failed = true));
+				expect(failed).to.be.true;
+			});
+		});
+
 		it('returns the drive key provided by the --drive-key option', () => {
 			const cmd = declareCommandWithParams(program, [DriveKeyParameter]);
 			CLICommand.parse(program, [

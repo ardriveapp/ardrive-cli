@@ -1,6 +1,7 @@
 import { ArDrive } from 'ardrive-core-js';
 import { ParameterName } from './parameter';
 import * as fs from 'fs';
+import { createHash } from 'crypto';
 import {
 	AddressParameter,
 	AllParameter,
@@ -174,8 +175,14 @@ export class ParametersHelper {
 		// • --drive-key param
 		// • (--wallet-file or --seed-phrase) + (--unsafe-drive-password or --private password)
 
+		// A row's own password is part of what it is cached under: a bulk upload's rows for one
+		// drive may give different passwords, and each must be checked against the drive.
+		const cacheKey =
+			drivePassword === undefined
+				? `${driveId}`
+				: `${driveId}:${createHash('sha256').update(drivePassword).digest('hex')}`;
 		if (useCache) {
-			const cachedDriveKey = ParametersHelper.driveKeyCache[`${driveId}`];
+			const cachedDriveKey = ParametersHelper.driveKeyCache[cacheKey];
 			if (cachedDriveKey) {
 				return cachedDriveKey;
 			}
@@ -188,7 +195,7 @@ export class ParametersHelper {
 				Buffer.from(driveKey, 'base64'),
 				driveSignatureInfo.driveSignatureType
 			);
-			ParametersHelper.driveKeyCache[`${driveId}`] = paramDriveKey;
+			ParametersHelper.driveKeyCache[cacheKey] = paramDriveKey;
 			return paramDriveKey;
 		}
 
@@ -201,7 +208,7 @@ export class ParametersHelper {
 				password: drivePassword,
 				owner
 			});
-			ParametersHelper.driveKeyCache[`${driveId}`] = derivedDriveKey;
+			ParametersHelper.driveKeyCache[cacheKey] = derivedDriveKey;
 			return derivedDriveKey;
 		}
 		throw new Error(`No drive key or password provided for drive ID ${driveId}!`);
