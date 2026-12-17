@@ -509,6 +509,18 @@ ardrive <some private command> -w /path/to/wallet.json -P
 ? Enter drive password: › ********
 ```
 
+#### When a Password Change Blocks a Drive
+
+ArDrive web can change a private drive's password. Afterwards, use the new password: the old one is refused, and nothing is written. Each change leaves a record on chain, and the CLI also refuses to write while a drive has a record that your password doesn't open.
+
+If the record is from a change you didn't make, or one that never finished, there is no newer password to use. The error lists the transaction IDs of those records, and you can leave them out for one command:
+
+```shell
+ardrive rename-file --file-id "290a3f9a-37b2-4f0f-a899-6fac983833b3" --file-name "new name.txt" -w /path/to/wallet.json -P --ignore-drive-key-records <transaction ID> <transaction ID>
+```
+
+**Never ignore a real password change.** Anything you write that way is encrypted with the old key, so the old password can read it.
+
 ### Creating Drives
 
 ```shell
@@ -857,6 +869,8 @@ Specify a filename in the --local-path if you'd like to use a different name tha
 ```shell
 ardrive download-file -w /path/to/wallet.json --file-id "ff450770-a9cb-46a5-9234-89cbd9796610" --local-path /my_ardrive_downloads/my_pic.png
 ```
+
+A file appears at its target only when its download is complete. A private file encrypted with AES256-GCM must also pass its authentication check. Until then it is a temporary file named `.ardrive-<random>.download` in the same folder. Pressing Ctrl+C removes it. If the CLI is killed outright, you can delete that file yourself.
 
 ### Rename a Single File
 

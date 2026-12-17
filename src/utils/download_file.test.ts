@@ -1,9 +1,10 @@
 import { expect } from 'chai';
 import { createServer, Server } from 'http';
 import { AddressInfo } from 'net';
-import { cleanUpTempFolder, getTempFolder } from './temp_folder';
 import { downloadFile } from './download_file';
 import * as fs from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 describe('downloadFile function', () => {
 	// A local server rather than a public gateway, so the test does not fail
@@ -27,7 +28,8 @@ describe('downloadFile function', () => {
 	});
 
 	const destinationFileName = 'cat.jpg';
-	const tempFolderPath = getTempFolder();
+	// Its own folder: temp_folder.test.ts removes the shared one, at the same time when run in parallel
+	const tempFolderPath = fs.mkdtempSync(join(tmpdir(), 'ardrive-cli-download-file-'));
 	it('downloads a file into the provided folder when given a valid link', async () => {
 		const { pathToFile, contentType } = await downloadFile(`${baseUrl}/valid`, tempFolderPath, destinationFileName);
 		expect(fs.existsSync(pathToFile)).to.equal(true);
@@ -49,7 +51,7 @@ describe('downloadFile function', () => {
 	});
 
 	after(async () => {
-		cleanUpTempFolder();
+		fs.rmSync(tempFolderPath, { recursive: true, force: true });
 		await new Promise((resolve) => server.close(resolve));
 	});
 });

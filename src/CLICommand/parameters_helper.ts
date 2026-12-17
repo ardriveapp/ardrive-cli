@@ -6,6 +6,7 @@ import {
 	AddressParameter,
 	AllParameter,
 	DriveKeyParameter,
+	IgnoreDriveKeyRecordsParameter,
 	UnsafeDrivePasswordParameter,
 	MaxDepthParameter,
 	SeedPhraseParameter,
@@ -45,6 +46,7 @@ import {
 	assertCustomMetaData,
 	CustomMetaDataJsonFields,
 	DriveSignatureType,
+	TxID,
 	VersionedDriveKey
 } from 'ardrive-core-js';
 import { JWKInterface } from 'arweave/node/lib/wallet';
@@ -164,6 +166,18 @@ export class ParametersHelper {
 		});
 	}
 
+	/**
+	 * Has an ArDrive or DAO instance leave out the password change records the user named with
+	 * --ignore-drive-key-records. Each instance keeps its own list, for as long as it lives: a command that
+	 * writes through an instance other than the one given to getDriveKey calls this for that one too.
+	 */
+	public leaveOutIgnoredDriveKeyRecords(instance: Pick<ArDrive, 'ignoreDriveKeyRecords'>): void {
+		const ignoredRecords = this.getParameterValue<string[]>(IgnoreDriveKeyRecordsParameter);
+		if (ignoredRecords) {
+			instance.ignoreDriveKeyRecords(ignoredRecords.map((txId) => TxID(txId)));
+		}
+	}
+
 	public async getDriveKey({
 		driveId,
 		drivePassword,
@@ -174,6 +188,9 @@ export class ParametersHelper {
 		// Obtain drive key from one of:
 		// • --drive-key param
 		// • (--wallet-file or --seed-phrase) + (--unsafe-drive-password or --private password)
+
+		// Before any key is checked against the drive's records
+		this.leaveOutIgnoredDriveKeyRecords(ardrive);
 
 		// A row's own password is part of what it is cached under: a bulk upload's rows for one
 		// drive may give different passwords, and each must be checked against the drive.

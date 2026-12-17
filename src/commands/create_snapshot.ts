@@ -91,6 +91,8 @@ new CLICommand({
 			undefined,
 			gatewayApi
 		);
+		// It builds the snapshot, and checks the drive key itself
+		parameters.leaveOutIgnoredDriveKeyRecords(arFsDao);
 
 		const producer = `${CLI_APP_NAME}/${CLI_APP_VERSION}`;
 		const log = (line: string) => console.error(line);

@@ -8,6 +8,7 @@ export const DriveNameParameter = 'driveName';
 export const FolderNameParameter = 'folderName';
 export const FileNameParameter = 'fileName';
 export const DriveKeyParameter = 'driveKey';
+export const IgnoreDriveKeyRecordsParameter = 'ignoreDriveKeyRecords';
 export const AddressParameter = 'address';
 export const DriveIdParameter = 'driveId';
 export const ArAmountParameter = 'arAmount';
@@ -59,7 +60,8 @@ export const CustomMetaDataParameters = [
 ];
 export const WalletTypeParameters = [WalletFileParameter, SeedPhraseParameter];
 export const DriveCreationPrivacyParameters = [...WalletTypeParameters, PrivateParameter, UnsafeDrivePasswordParameter];
-export const DrivePrivacyParameters = [DriveKeyParameter, ...DriveCreationPrivacyParameters];
+export const DriveListingPrivacyParameters = [DriveKeyParameter, ...DriveCreationPrivacyParameters];
+export const DrivePrivacyParameters = [...DriveListingPrivacyParameters, IgnoreDriveKeyRecordsParameter];
 export const TreeDepthParams = [AllParameter, MaxDepthParameter];
 export const AllParameters = [
 	AddressParameter,
@@ -82,6 +84,7 @@ export const AllParameters = [
 	FolderNameParameter,
 	GatewayParameter,
 	GetAllRevisionsParameter,
+	IgnoreDriveKeyRecordsParameter,
 	LastTxParameter,
 	LocalFilePathParameter_DEPRECATED,
 	LocalFilesParameter_DEPRECATED,
@@ -164,6 +167,15 @@ Parameter.declare({
 \t\t\t\t\t\t\t• Can NOT be used in conjunction with --unsafe-drive-password
 \t\t\t\t\t\t\t• Can NOT be used in conjunction with --private`,
 	forbiddenConjunctionParameters: [UnsafeDrivePasswordParameter, PrivateParameter]
+});
+
+Parameter.declare({
+	name: IgnoreDriveKeyRecordsParameter,
+	aliases: ['--ignore-drive-key-records'],
+	type: 'array',
+	description: `(OPTIONAL) a space-separated list of transaction IDs of password change records to leave out, for this command only
+\t\t\t\t\t\t\t• For a private drive that is refused because of a password change you didn't make, or one that never finished. The error lists the IDs
+\t\t\t\t\t\t\t• Do NOT ignore a real password change: what you write would be readable with the old password`
 });
 
 Parameter.declare({
