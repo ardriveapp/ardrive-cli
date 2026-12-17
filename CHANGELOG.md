@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
--   A failed or interrupted download no longer leaves an incomplete or unchecked file at its target. The file is written beside the target and moved into place once it is complete, and for a private file, once it is verified. Pressing Ctrl+C removes the unfinished file
+-   A failed or interrupted download no longer leaves an incomplete or unchecked file at its target. The file is written beside the target and moved into place once it is complete. A private file encrypted with AES256-GCM must also pass its authentication check first. Large files ArDrive web encrypts with AES256-CTR carry no such check. Pressing Ctrl+C removes the unfinished file
 -   A password that opens some, but not all, of a drive's password change records can now read the drive. Writes are still refused
 
 ### Updated

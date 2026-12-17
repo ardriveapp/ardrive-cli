@@ -27,6 +27,7 @@ import { ERROR_EXIT_CODE, SUCCESS_EXIT_CODE } from '../CLICommand/error_codes';
 
 // Importing the real command module registers it with the commander program, as the CLI does.
 import './rename_drive';
+import './create_snapshot';
 
 // A funds-free fixture wallet used by this repo's other suites. Nothing is posted: the gateway is
 // stubbed, and every write below is stubbed before it would sign or send.
@@ -152,13 +153,15 @@ function stubGateway(drive: ChangedDrive): void {
 	sinon.stub(GatewayAPI.prototype, 'getTxDataBounded').callsFake(getData);
 }
 
-function renameDrive(): CommandDescriptor {
-	const descriptor = CLICommand.getAllCommandDescriptors().find((cmd) => cmd.name === 'rename-drive');
+function command(name: string): CommandDescriptor {
+	const descriptor = CLICommand.getAllCommandDescriptors().find((cmd) => cmd.name === name);
 	if (!descriptor) {
-		throw new Error(`'rename-drive' command was not registered`);
+		throw new Error(`'${name}' command was not registered`);
 	}
 	return descriptor;
 }
+
+const renameDrive = () => command('rename-drive');
 
 function printed(stub: sinon.SinonStub): string {
 	return stub
@@ -348,5 +351,38 @@ describe('a drive with a password change that never finished', function () {
 		expect(output).to.include('Error');
 		expect(output).not.to.include('DrivePasswordChangedError');
 		expect(write.called).to.be.false;
+	});
+
+	describe('create-snapshot', () => {
+		/** Runs it up to core's own check of the key a snapshot is sealed under. */
+		async function snapshot(options: Record<string, unknown>) {
+			sinon
+				.stub(ArFSDAO.prototype, 'buildPrivateDriveState')
+				.callsFake(async function (this: ArFSDAO, { driveId, driveKey, owner }) {
+					await this.driveKeyForWriting(driveId, driveKey, owner);
+					throw new Error('reached the build, which this test stops');
+				});
+			const consoleLogStub = sinon.stub(console, 'log');
+			await command('create-snapshot').action.trigger({
+				walletFile: WALLET_FILE,
+				driveId: DRIVE_ID,
+				dryRun: true,
+				driveKey: Buffer.from(drive.original.bytes).toString('base64'),
+				...options
+			});
+			const output = printed(consoleLogStub);
+			consoleLogStub.restore();
+			return output;
+		}
+
+		it('is refused without --ignore-drive-key-records', async () => {
+			expect(await snapshot({})).to.include('DriveKeyOutdatedError');
+		});
+
+		it('is built when the record is left out', async () => {
+			const output = await snapshot({ ignoreDriveKeyRecords: [drive.record.id] });
+
+			expect(output).to.include('reached the build');
+		});
 	});
 });

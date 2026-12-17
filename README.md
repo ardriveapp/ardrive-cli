@@ -870,7 +870,7 @@ Specify a filename in the --local-path if you'd like to use a different name tha
 ardrive download-file -w /path/to/wallet.json --file-id "ff450770-a9cb-46a5-9234-89cbd9796610" --local-path /my_ardrive_downloads/my_pic.png
 ```
 
-A file appears at its target only when its download is complete and, for a private file, verified. Until then it is a temporary file named `.ardrive-<random>.download` in the same folder. Pressing Ctrl+C removes it. If the CLI is killed outright, you can delete that file yourself.
+A file appears at its target only when its download is complete. A private file encrypted with AES256-GCM must also pass its authentication check. Until then it is a temporary file named `.ardrive-<random>.download` in the same folder. Pressing Ctrl+C removes it. If the CLI is killed outright, you can delete that file yourself.
 
 ### Rename a Single File
 
