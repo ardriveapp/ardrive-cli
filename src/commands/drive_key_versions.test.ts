@@ -10,7 +10,8 @@ import {
 	DriveSignatureType,
 	GatewayAPI,
 	GQLNodeInterface,
-	JWKWallet
+	JWKWallet,
+	W
 } from 'ardrive-core-js';
 import { generateWalletSignatureV2 } from 'ardrive-core-js/lib/utils/crypto';
 import { clearStretchedPasswordCache, stretchDrivePassword } from 'ardrive-core-js/lib/utils/drive_key_argon2id';
@@ -119,6 +120,7 @@ async function makeChangedDrive(owner: string): Promise<ChangedDrive> {
 			{ name: 'Entity-Type', value: 'drive-key' },
 			{ name: 'Drive-Id', value: DRIVE_ID },
 			{ name: 'Drive-Key-Id', value: KEY_ID },
+			{ name: 'Cipher', value: 'AES256-GCM' },
 			{ name: 'Cipher-IV', value: Buffer.from(sealed.iv).toString('base64') }
 		]
 	} as unknown) as GQLNodeInterface;
@@ -139,13 +141,15 @@ function stubGateway(drive: ChangedDrive): void {
 			pageInfo: { hasNextPage: false }
 		} as never;
 	});
-	sinon.stub(GatewayAPI.prototype, 'getTxData').callsFake(async (txId) => {
+	const getData = async (txId: unknown) => {
 		const bytes = drive.data.get(`${txId}`);
 		if (!bytes) {
 			throw new Error(`No fixture data for ${txId}`);
 		}
 		return bytes;
-	});
+	};
+	sinon.stub(GatewayAPI.prototype, 'getTxData').callsFake(getData);
+	sinon.stub(GatewayAPI.prototype, 'getTxDataBounded').callsFake(getData);
 }
 
 function renameDrive(): CommandDescriptor {
@@ -238,6 +242,111 @@ describe('a drive whose password was changed in ArDrive web', function () {
 		consoleLogStub.restore();
 		expect(exitCode).to.equal(ERROR_EXIT_CODE);
 		expect(output).to.include('DriveKeyOutdatedError');
+		expect(write.called).to.be.false;
+	});
+
+	it('rename-drive with the old password is told which records it is missing, and how to leave them out', async () => {
+		const consoleLogStub = sinon.stub(console, 'log');
+
+		await renameDrive().action.trigger({
+			walletFile: WALLET_FILE,
+			driveId: DRIVE_ID,
+			driveName: 'Renamed',
+			unsafeDrivePassword: OLD_PASSWORD
+		});
+
+		const output = printed(consoleLogStub);
+		consoleLogStub.restore();
+		expect(output).to.include(`--ignore-drive-key-records ${drive.record.id}`);
+	});
+});
+
+describe('a drive with a password change that never finished', function () {
+	this.timeout(60_000);
+
+	let drive: ChangedDrive;
+
+	before(async () => {
+		// Its record is on chain, but the drive was never written again under the new key
+		const changed = await makeChangedDrive(`${await wallet.getAddress()}`);
+		drive = { ...changed, latest: changed.first };
+	});
+
+	beforeEach(() => {
+		clearStretchedPasswordCache();
+		clearDriveKeyRingCache();
+		stubGateway(drive);
+	});
+
+	afterEach(() => {
+		sinon.restore();
+	});
+
+	async function rename(options: Record<string, unknown>) {
+		const write = sinon
+			.stub(ArFSDAO.prototype, 'renamePrivateDrive')
+			.rejects(new Error('reached the write, which this test stops'));
+		// Priced from the network otherwise, for a wallet with no balance
+		sinon
+			.stub(ArDrive.prototype, 'estimateAndAssertCostOfFolderUpload' as never)
+			.resolves({ metaDataBaseReward: W(1) } as never);
+		const consoleLogStub = sinon.stub(console, 'log');
+		await renameDrive().action.trigger({
+			walletFile: WALLET_FILE,
+			driveId: DRIVE_ID,
+			driveName: 'Renamed',
+			...options
+		});
+		const output = printed(consoleLogStub);
+		consoleLogStub.restore();
+		return { write, output };
+	}
+
+	it('is refused without --ignore-drive-key-records', async () => {
+		const { write, output } = await rename({ unsafeDrivePassword: OLD_PASSWORD });
+
+		expect(output).to.include('DrivePasswordChangedError');
+		expect(write.called).to.be.false;
+	});
+
+	it('is written with its own key when the record is left out, by password', async () => {
+		const { write, output } = await rename({
+			unsafeDrivePassword: OLD_PASSWORD,
+			ignoreDriveKeyRecords: [drive.record.id]
+		});
+
+		expect(write.callCount, output).to.equal(1);
+		const { driveKey } = write.firstCall.args[0] as { driveKey: DriveKey };
+		expect(Buffer.from(driveKey.keyData).equals(Buffer.from(drive.original.bytes))).to.be.true;
+	});
+
+	it('is written with its own key when the record is left out, by drive key', async () => {
+		const { write, output } = await rename({
+			driveKey: Buffer.from(drive.original.bytes).toString('base64'),
+			ignoreDriveKeyRecords: [drive.record.id]
+		});
+
+		expect(write.callCount, output).to.equal(1);
+	});
+
+	it('is still refused when a different record is named', async () => {
+		const { write, output } = await rename({
+			unsafeDrivePassword: OLD_PASSWORD,
+			ignoreDriveKeyRecords: ['other'.padEnd(43, '0')]
+		});
+
+		expect(output).to.include('DrivePasswordChangedError');
+		expect(write.called).to.be.false;
+	});
+
+	it('refuses something that is not a transaction ID', async () => {
+		const { write, output } = await rename({
+			unsafeDrivePassword: OLD_PASSWORD,
+			ignoreDriveKeyRecords: ['not-a-transaction-id']
+		});
+
+		expect(output).to.include('Error');
+		expect(output).not.to.include('DrivePasswordChangedError');
 		expect(write.called).to.be.false;
 	});
 });

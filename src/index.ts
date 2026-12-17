@@ -12,11 +12,14 @@ import {
 	WalletDAO
 } from 'ardrive-core-js';
 import { ArFSTagSettings } from 'ardrive-core-js/lib/arfs/arfs_tag_settings';
+import { cleanUpDownloadsOnExit } from './utils/download_cleanup';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { version: CLI_APP_VERSION } = require('../package.json');
 
 if (require.main === module) {
+	cleanUpDownloadsOnExit();
+
 	// declare all parameters
 	import('./parameter_declarations').then(() => {
 		// declares the commands

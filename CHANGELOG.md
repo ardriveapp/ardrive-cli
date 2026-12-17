@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+-   A gateway can no longer change a private entity's `Cipher` tag to skip the check on its contents, which could let a wrong drive password be accepted (ardrive-core-js@5.4.0)
+
+### Added
+
+-   `--ignore-drive-key-records` for commands on private drives: leaves out the password change records you name, for that command only. Use it when a drive is refused because of a password change you didn't make, or one that never finished. The error now lists the records' transaction IDs. Don't ignore a real password change: what you write would be readable with the old password
+
+### Fixed
+
+-   A failed or interrupted download no longer leaves an incomplete or unchecked file at its target. The file is written beside the target and moved into place once it is complete, and for a private file, once it is verified. Pressing Ctrl+C removes the unfinished file
+-   A password that opens some, but not all, of a drive's password change records can now read the drive. Writes are still refused
+
+### Updated
+
+-   Updated to ardrive-core-js@5.4.0
+
 ## [6.2.0] - 2026-12-10
 
 ### Changed

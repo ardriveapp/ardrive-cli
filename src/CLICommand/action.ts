@@ -1,5 +1,6 @@
 import { ActionReturnType, AsyncActionCallback, ParsedParameters } from './cli';
 import { ERROR_EXIT_CODE } from './error_codes';
+import { driveKeyRecordsHint } from '../utils/drive_key_records_hint';
 
 /**
  * A wrapper for the command action callback
@@ -60,6 +61,10 @@ export class CLIAction {
 			})
 			.catch((err: Error) => {
 				console.log(`${err.name}: ${err.message}`);
+				const hint = driveKeyRecordsHint(err);
+				if (hint) {
+					console.log(hint);
+				}
 				this.rejectAwaiter(err);
 				return ERROR_EXIT_CODE;
 			});

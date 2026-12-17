@@ -16,6 +16,7 @@ import {
 	DriveKeyParameter,
 	FileIdParameter,
 	GatewayParameter,
+	IgnoreDriveKeyRecordsParameter,
 	NoVerifyParameter
 } from '../parameter_declarations';
 import { getArweaveFromURL } from '../utils/get_arweave_for_url';
@@ -25,6 +26,7 @@ new CLICommand({
 	name: 'get-file-key',
 	parameters: [
 		...DriveCreationPrivacyParameters,
+		IgnoreDriveKeyRecordsParameter,
 		DriveIdParameter,
 		DriveKeyParameter,
 		FileIdParameter,
