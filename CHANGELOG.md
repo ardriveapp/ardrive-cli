@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.3.1] - 2026-12-19
+
+### Fixed
+
+-   A drive whose password change was abandoned on another device is no longer read-only. Its record is left out once it is over an hour old, its key isn't one you hold, and nothing on the drive uses that key. You no longer need `--ignore-drive-key-records` for such a record. Within one command, if the gateway stops listing a record that was left out this way, writes are refused, and the error lists the record so you can check it and ignore it. A later command doesn't remember the record (ardrive-core-js@5.4.1)
+-   Downloading an Arweave manifest saves the manifest itself, not the page it points to, from any gateway that serves `/raw/`. A gateway that doesn't is asked at `/<txId>` as before, and may still serve the page (ardrive-core-js@5.4.1)
+-   `upload-file --remote-path` no longer leaves an empty file in the temp folder when the remote file can't be fetched
+
+### Updated
+
+-   Updated to ardrive-core-js@5.4.1
+
 ## [6.3.0] - 2026-12-17
 
 ### Security

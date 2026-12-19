@@ -50,6 +50,12 @@ describe('downloadFile function', () => {
 		);
 	});
 
+	it('leaves no file behind when the request fails', async () => {
+		const name = 'never-written.jpg';
+		await downloadFile(`${baseUrl}/invalid`, tempFolderPath, name).catch(() => undefined);
+		expect(fs.existsSync(join(tempFolderPath, name))).to.equal(false);
+	});
+
 	after(async () => {
 		fs.rmSync(tempFolderPath, { recursive: true, force: true });
 		await new Promise((resolve) => server.close(resolve));

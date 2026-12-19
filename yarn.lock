@@ -2322,7 +2322,7 @@ __metadata:
     "@types/source-map-support": ^0
     "@typescript-eslint/eslint-plugin": ^6.2.1
     "@typescript-eslint/parser": ^6.2.1
-    ardrive-core-js: 5.4.0
+    ardrive-core-js: 5.4.1
     arweave: 1.15.7
     axios: ^0.21.1
     chai: ^4.3.4
@@ -2349,9 +2349,9 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"ardrive-core-js@npm:5.4.0":
-  version: 5.4.0
-  resolution: "ardrive-core-js@npm:5.4.0"
+"ardrive-core-js@npm:5.4.1":
+  version: 5.4.1
+  resolution: "ardrive-core-js@npm:5.4.1"
   dependencies:
     "@ardrive/ardrive-promise-cache": ^1.1.4
     "@ardrive/turbo-sdk": ^1.0.1
@@ -2378,7 +2378,7 @@ __metadata:
     sql.js: 1.14.2
     utf8: ^3.0.0
     uuid: ^9.0.1
-  checksum: f2b0c89a80fdee8dec16cfd2ce5ec41758387825141eb18e8995ae82e92f58a87818b5d98eeea782d5ed65d7a684d5b13a5c559be30d12c30b27b5c93c41c155
+  checksum: 9eb0d1355040ef5579686c75cd8ffe1b5a18d833502f47c37a6e8b5ea4b000160146f9a0dd444b59c5467d977d874626d75ea76f873569709eee0fe62ed749c7
   languageName: node
   linkType: hard
 
