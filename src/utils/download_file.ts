@@ -24,7 +24,7 @@ export async function downloadFile(
 	downloadProgressCallback?: DownloadProgressCallback
 ): Promise<DownloadResult> {
 	const pathToFile = path.join(destinationPath, destinationFileName);
-	const writer = fs.createWriteStream(pathToFile);
+	let writer: fs.WriteStream | undefined;
 
 	try {
 		const { data, headers } = await axios({
@@ -41,10 +41,12 @@ export async function downloadFile(
 
 			downloadProgressCallback && downloadProgressCallback(downloadProgressPct);
 		});
+		// Opened once the server answers: a failed request leaves no empty file, nor a file still opening
+		writer = fs.createWriteStream(pathToFile);
 		await pipeline(data, writer);
 		return { pathToFile, contentType };
 	} catch (error) {
-		writer.close();
+		writer?.close();
 		throw new Error(
 			`Failed to download file from remote path ${url}: ${error instanceof Error ? error.message : `${error}`}`
 		);
