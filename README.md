@@ -1390,6 +1390,7 @@ Some important things to know:
 -   **Public and private drives.** A private drive's snapshot is encrypted with the drive key, so only someone with the drive key can read it. Pass `--private` or `--drive-key` as you would to list the drive.
 -   **Costs to post, like any other data transaction.** `create-snapshot` prints the size and, without `--turbo`, the estimated AR cost before sending, and checks your wallet can cover it.
 -   **It refuses rather than publish a drive state it cannot vouch for.** It stops if a recent change to the drive is still being confirmed, if any of the drive's metadata cannot be read, if the drive has no folders or files, or if the snapshot would be larger than the 100 MiB every reader accepts. Licence details are not included: readers read each file's licence from its `licenseTxId`.
+-   **It records where each item lives on Arweave.** For every item the drive references (metadata, file data, thumbnails, licences) the snapshot holds the bundle it sits in, the transaction at the top of its chain and its byte offsets, so the drive's data can be read back from raw chunks even where no gateway indexes it. `create-snapshot` finds them bundle by bundle and prints progress; press Ctrl-C to stop before anything is posted. An item Arweave has not indexed yet (a bundle minutes old, a gateway that fails) gets no record and never stops the snapshot: it says how many, and the next snapshot tries again.
 -   **Each run publishes a new snapshot.** Readers use the newest one. Publishing again after a drive has grown keeps reading it fast.
 -   **The format replaced the JSON snapshot.** Earlier versions of this command published `Entity-Type: snapshot` JSON bodies. Those stay readable by every client; this command no longer creates them.
 
@@ -1428,6 +1429,8 @@ To see whether a drive has a usable snapshot without listing it, use `snapshot-i
 ```shell
 ardrive snapshot-info --drive-id "bc9af866-6421-40f1-ac89-202bddb5c487"
 ```
+
+It also reports `itemsLocated` and `itemsNotLocated`, how many of the drive's items the snapshot has a location record for and how many it does not yet.
 
 The `outcome` is `used` when a snapshot was read, `none-found` when the drive has none, or the reason one was refused, such as `unknown-version` for a format this version does not read.
 
