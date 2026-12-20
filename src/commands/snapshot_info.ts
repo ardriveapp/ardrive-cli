@@ -65,6 +65,10 @@ new CLICommand({
 					entityCount: result.contents?.entityCount,
 					folders: result.contents?.folders.length,
 					files: result.contents?.files.length,
+					itemsLocated: result.contents?.itemLocations.length,
+					itemsNotLocated: result.contents
+						? result.contents.itemCount - result.contents.itemLocations.length
+						: undefined,
 					unconfirmedTransactions: result.contents?.unconfirmed.size,
 					producer: result.contents?.producer
 				},

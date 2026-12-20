@@ -38,6 +38,9 @@ import { getArweaveFromURL } from '../utils/get_arweave_for_url';
  * Publishes a drive's snapshot: an ArFS Drive State entity, one SQLite file of
  * the drive's whole state up to the current block, sealed under the drive key
  * for a private drive. Clients read it instead of replaying the drive's history.
+ *
+ * It also records where each item the drive references lives on Arweave (its bundle, root
+ * transaction and byte offsets), so the drive's data can be read back from raw chunks.
  */
 new CLICommand({
 	name: 'create-snapshot',
@@ -112,6 +115,23 @@ new CLICommand({
 			);
 		}
 
+		// Locating the drive's items on Arweave can take a while on a large drive: Ctrl-C stops it, and nothing is posted.
+		const locating = new AbortController();
+		const onInterrupt = () => locating.abort();
+		process.once('SIGINT', onInterrupt);
+		let lastReported = -1;
+		const itemLocations = {
+			signal: locating.signal,
+			onProgress: (done: number, total: number) => {
+				// About every tenth of the way, never a line per bundle
+				const step = Math.floor((done * 10) / Math.max(total, 1));
+				if (step !== lastReported && total > 0) {
+					lastReported = step;
+					console.error(`Locating the drive's items on Arweave: ${done} of ${total} bundles...`);
+				}
+			}
+		};
+
 		let built: BuiltDriveState;
 		try {
 			if (isPrivate) {
@@ -119,15 +139,27 @@ new CLICommand({
 				// Proves the key before anything is built: a wrong key would otherwise read as
 				// every entity in the drive being unreadable.
 				await arDrive.getPrivateDrive({ driveId, driveKey, owner });
-				built = await arFsDao.buildPrivateDriveState({ driveId, driveKey, owner, producer, log });
+				built = await arFsDao.buildPrivateDriveState({
+					driveId,
+					driveKey,
+					owner,
+					producer,
+					log,
+					itemLocations
+				});
 			} else {
-				built = await arFsDao.buildPublicDriveState({ driveId, owner, producer, log });
+				built = await arFsDao.buildPublicDriveState({ driveId, owner, producer, log, itemLocations });
 			}
 		} catch (e) {
 			if (e instanceof DriveStateBuildRefused) {
 				throw new Error(`Cannot create a snapshot of drive ${driveId} (${e.reason}): ${e.detail}`);
 			}
+			if (e instanceof Error && e.name === 'AbortError') {
+				throw new Error(`Stopped while locating the drive's items. Nothing was posted.`);
+			}
 			throw e;
+		} finally {
+			process.removeListener('SIGINT', onInterrupt);
 		}
 
 		const sealedBytes = built.sealed.body.byteLength;
@@ -141,6 +173,14 @@ new CLICommand({
 			);
 		}
 
+		if (built.itemsNotLocated > 0) {
+			console.error(
+				`${built.itemsNotLocated} of ${built.itemsLocated + built.itemsNotLocated} items are not located yet ` +
+					`(a bundle Arweave has not indexed, or the gateway failed). They have no record in this snapshot, ` +
+					`and the next snapshot tries again.`
+			);
+		}
+
 		const tag = (name: string) => built.tags.find((t) => t.name === name)?.value;
 		const summary = {
 			driveStateId: tag('Drive-State-Id'),
@@ -149,6 +189,8 @@ new CLICommand({
 			blockStart: 0,
 			blockEnd: built.blockEnd,
 			entityCount: built.entityCount,
+			itemsLocated: built.itemsLocated,
+			itemsNotLocated: built.itemsNotLocated,
 			unconfirmedDataTxs: built.unconfirmedDataTxs,
 			plaintextBytes: built.plaintextBytes,
 			sealedBytes,

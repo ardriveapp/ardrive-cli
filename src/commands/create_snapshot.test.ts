@@ -9,6 +9,7 @@ import {
 	ArDrive,
 	ArFSDAO,
 	DriveStateChain,
+	DriveStateLocator,
 	GQLNodeInterface,
 	JWKWallet,
 	readDriveState,
@@ -39,15 +40,53 @@ function getCreateSnapshotDescriptor(): CommandDescriptor {
 	return descriptor;
 }
 
+/** A 43-character ID that survives a trip through a bundle header's 32 bytes. */
+const canonicalId = (seed: string) => {
+	const bytes = Buffer.alloc(32);
+	Buffer.from(seed).copy(bytes);
+	return bytes.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+
+const DATA_ID = canonicalId('data-tx');
+
+const littleEndian32 = (value: number) => {
+	const out = Buffer.alloc(32);
+	out.writeUInt32LE(value, 0);
+	return out;
+};
+
+/**
+ * A gateway that has one bundle holding every item except those in [missing]: GraphQL does not index them,
+ * as for an item not found yet. Nothing here touches the network.
+ */
+function stubGateway(ids: string[], missing: string[] = []): DriveStateLocator['transport'] {
+	const bundle = canonicalId('the-bundle');
+	const inBundle = ids.filter((id) => !missing.includes(id));
+	const header = Buffer.concat([
+		littleEndian32(inBundle.length),
+		...inBundle.map((id) => Buffer.concat([littleEndian32(100), Buffer.from(id, 'base64url')]))
+	]);
+	return {
+		bundledIn: async (asked) => new Map(asked.filter((id) => inBundle.includes(id)).map((id) => [id, bundle])),
+		readRange: async (id, start, end) =>
+			id === bundle ? new Uint8Array(header.subarray(start, end + 1)) : undefined,
+		arioOffsets: async (id) =>
+			id === bundle
+				? { rootTxId: canonicalId('the-root'), rootDataOffset: 5000, dataArweaveStartOffset: 900000 }
+				: undefined,
+		txOffset: async () => undefined
+	};
+}
+
 /**
  * Stubs the chain the producer reads with a small public drive: the drive, its
  * root folder and one file. With `withoutDrive`, the drive entity is missing.
  */
-function stubDriveHistory(owner: string, { withoutDrive = false } = {}) {
+function stubDriveHistory(owner: string, { withoutDrive = false, unlocated = [] as string[], aborted = false } = {}) {
 	let n = 0;
 	const node = (type: string, unixTime: number, tags: Record<string, string>, json: Record<string, unknown>) => ({
 		node: ({
-			id: `${n++}`.padStart(43, 'h'),
+			id: canonicalId(`history-${n++}`),
 			owner: { address: owner },
 			block: { height: 100 + n },
 			tags: Object.entries({
@@ -72,7 +111,7 @@ function stubDriveHistory(owner: string, { withoutDrive = false } = {}) {
 			'file',
 			1700000002,
 			{ 'File-Id': FILE_ID, 'Parent-Folder-Id': ROOT_FOLDER_ID },
-			{ name: 'hello.txt', size: 5, dataTxId: 'd'.repeat(43), dataContentType: 'text/plain' }
+			{ name: 'hello.txt', size: 5, dataTxId: DATA_ID, dataContentType: 'text/plain' }
 		)
 	];
 	const byId = new Map([drive, ...others].map((h) => [h.node.id, h.json]));
@@ -86,6 +125,25 @@ function stubDriveHistory(owner: string, { withoutDrive = false } = {}) {
 	sinon
 		.stub((ArFSDAO.prototype as unknown) as { driveStateChain: () => DriveStateChain }, 'driveStateChain')
 		.returns(chain);
+
+	// The ids the build asks to locate: each item's metadata, and the file's data. Never the real gateway.
+	const metadataIds = [drive, ...others].map((h) => h.node.id);
+	const controller = new AbortController();
+	if (aborted) {
+		controller.abort();
+	}
+	const locatorStub = sinon
+		.stub((ArFSDAO.prototype as unknown) as { driveStateLocator: () => DriveStateLocator }, 'driveStateLocator')
+		.callsFake(function (this: unknown, options?: unknown) {
+			const given = (options ?? {}) as Partial<DriveStateLocator>;
+			return {
+				...given,
+				transport: stubGateway([...metadataIds, DATA_ID], unlocated.length ? unlocated : []),
+				signal: aborted ? controller.signal : given.signal,
+				retryDelayMs: 0
+			};
+		} as never);
+	return { metadataIds, locatorStub };
 }
 
 function printed(consoleLogStub: sinon.SinonStub): string {
@@ -213,6 +271,63 @@ describe('create-snapshot command', () => {
 			expect(consoleLogStub.calledWithMatch(sinon.match(/Insufficient wallet balance/))).to.be.true;
 		});
 
+		it("records where the drive's items live, and says how many are located", async () => {
+			const { locatorStub } = stubDriveHistory(owner);
+			const send = sinon.stub(ArFSDAO.prototype, 'sendTransactionsAsChunks').resolves();
+			const consoleLogStub = sinon.stub(console, 'log');
+
+			const exitCode = await getCreateSnapshotDescriptor().action.trigger({ driveId: DRIVE_ID });
+
+			expect(exitCode).to.equal(SUCCESS_EXIT_CODE);
+			// Ctrl-C and progress are wired to the build
+			const [given] = (locatorStub.firstCall.args as unknown) as [Partial<DriveStateLocator>];
+			expect(given.signal).to.be.instanceOf(AbortSignal);
+			expect(given.onProgress).to.be.a('function');
+			const [[transaction]] = send.firstCall.args;
+			const tags = tagsOf(transaction as never);
+			expect(tags.find((t) => t.name === 'State-Version')?.value).to.equal('0.3');
+			const contents = await readDriveState(
+				{
+					txId: transaction.id,
+					ownerAddress: owner,
+					tags: Object.fromEntries(tags.map((t) => [t.name, t.value]))
+				},
+				Buffer.from(transaction.data),
+				{ expectedOwnerAddress: owner, protection: { kind: 'public' } }
+			);
+			// The drive, its root folder, the file's metadata and the file's data
+			expect(contents.itemLocations).to.have.length(4);
+			expect(contents.itemLocations.every((l) => l.verified && l.rootOffset >= 5000)).to.be.true;
+			expect(printed(consoleLogStub)).to.include('"itemsLocated": 4');
+			expect(printed(consoleLogStub)).to.include('"itemsNotLocated": 0');
+		});
+
+		it('still posts, and says so, when some items are not located yet', async () => {
+			stubDriveHistory(owner, { unlocated: [canonicalId('history-2')] });
+			const send = sinon.stub(ArFSDAO.prototype, 'sendTransactionsAsChunks').resolves();
+			const consoleLogStub = sinon.stub(console, 'log');
+			const consoleErrorStub = sinon.stub(console, 'error');
+
+			const exitCode = await getCreateSnapshotDescriptor().action.trigger({ driveId: DRIVE_ID });
+
+			expect(exitCode).to.equal(SUCCESS_EXIT_CODE);
+			expect(send.calledOnce).to.be.true;
+			expect(printed(consoleLogStub)).to.include('"itemsNotLocated": 1');
+			expect(consoleErrorStub.calledWithMatch(sinon.match(/1 of 4 items are not located yet/))).to.be.true;
+		});
+
+		it('stops without posting when it is interrupted while locating items', async () => {
+			stubDriveHistory(owner, { aborted: true });
+			const send = sinon.stub(ArFSDAO.prototype, 'sendTransactionsAsChunks').resolves();
+			const consoleLogStub = sinon.stub(console, 'log');
+
+			const exitCode = await getCreateSnapshotDescriptor().action.trigger({ driveId: DRIVE_ID });
+
+			expect(exitCode).to.equal(ERROR_EXIT_CODE);
+			expect(send.called).to.be.false;
+			expect(consoleLogStub.calledWithMatch(sinon.match(/Stopped while locating the drive's items/))).to.be.true;
+		});
+
 		it('refuses a drive the wallet does not own, before reading its history', async () => {
 			(ArDrive.prototype.getOwnerForDriveId as sinon.SinonStub).callsFake(async () => ADDR('s'.repeat(43)));
 			const build = sinon.stub(ArFSDAO.prototype, 'buildPublicDriveState');
@@ -295,7 +410,7 @@ describe('create-snapshot command', () => {
 			const [dataItem] = sendDataItem.firstCall.args;
 			const tag = (name: string) => dataItem.tags.find((t: { name: string }) => t.name === name)?.value;
 			expect(tag('Entity-Type')).to.equal('drive-state');
-			expect(tag('State-Version')).to.equal('0.2');
+			expect(tag('State-Version')).to.equal('0.3');
 			expect(printed(consoleLogStub)).to.include('"transport": "turbo"');
 		});
 
